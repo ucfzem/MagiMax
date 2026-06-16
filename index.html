@@ -13,7 +13,7 @@ body{font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;max-width:700px;mar
 <p>Google Cloud Vision via proxy. Votre clé reste cachée côté serveur.</p>
 
 <div class="field">
-<label for="proxyUrl">URL du proxy Vision</label>
+<label for="proxyUrl">URL du proxy</label>
 <input type="url" id="proxyUrl" placeholder="https://magimax-proxy-xxx.vercel.app/api/vision" />
 <div class="help">Déployez le proxy en 1 clic → <a href="https://github.com/ucfzem/magimax-vision-proxy" target="_blank">github.com/ucfzem/magimax-vision-proxy</a></div>
 </div>
@@ -91,20 +91,8 @@ body:JSON.stringify({image:imgB64})
 });
 if(!r.ok){const d=await r.json().catch(()=>({}));throw new Error(d.error||`HTTP ${r.status}`)}
 const d=await r.json();
-const txt=d.responses?.[0]?.textAnnotations;
-const labels=d.responses?.[0]?.labelAnnotations||[];
-const parts=[];
-
-if(txt&&txt.length>0){
-const lines=txt[0].description.trim().split('\n').filter(l=>l.trim());
-const first=lines[0]||txt[0].description.trim();
-if(first)parts.push(slugify(first));
-}
-
-const topLabels=labels.slice(0,3).map(l=>l.description).filter(Boolean);
-if(topLabels.length>0)parts.push(topLabels.map(l=>slugify(l)).join('-'));
-
-return parts.join('-')||'image'
+if(d.description)return slugify(d.description)||'image';
+throw new Error('Réponse invalide du proxy')
 }
 
 startBtn.addEventListener('click',async()=>{
