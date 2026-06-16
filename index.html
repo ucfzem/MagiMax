@@ -1,0 +1,136 @@
+<!DOCTYPE html><html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MagiMax - Extracteur de noms par lot</title>
+<style>
+body{font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;max-width:700px;margin:2rem auto;padding:0 1rem;background:#f4f6f8;color:#1a1a1a}.container{background:#fff;border-radius:12px;padding:2rem;box-shadow:0 4px 12px rgba(0,0,0,.08)}h1{margin-top:0;font-size:1.8rem}.api-key-section{margin-bottom:1.5rem}input[type="password"]{width:100%;padding:.5rem;margin-top:.3rem;border:1px solid #ccc;border-radius:6px}.upload-area{border:2px dashed #aaa;border-radius:10px;padding:2rem;text-align:center;background:#fafafa;margin-bottom:1.5rem;cursor:pointer}.upload-area:hover{background:#f0f0f0}#fileInput{display:none}.preview-grid{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:1rem}.preview-item{width:80px;height:80px;object-fit:cover;border-radius:6px;border:1px solid #ddd}.controls{margin:1rem 0;display:flex;align-items:center;gap:1rem;flex-wrap:wrap}button{background:#2563eb;color:#fff;border:none;padding:.7rem 1.5rem;border-radius:8px;cursor:pointer;font-size:1rem}button:disabled{background:#94a3b8;cursor:not-allowed}.progress-bar{height:10px;background:#e2e8f0;border-radius:5px;margin:1rem 0;overflow:hidden;display:none}.progress-fill{height:100%;width:0%;background:#2563eb;transition:width .2s}.log{font-size:.9rem;color:#475569;margin-top:.5rem}.download-btn{display:none;margin-top:1rem;background:#16a34a}.error{color:#b91c1c;background:#fee2e2;padding:.5rem;border-radius:6px;margin:.5rem 0}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>📸 MagiMax — Extraction de noms par lot</h1>
+<p>Téléversez jusqu'à 20 images, MagiMax en extrait le nom principal via Google Cloud Vision et génère un ZIP.</p>
+
+<div class="api-key-section">
+<label for="apiKey"><strong>Clé API Google Cloud Vision :</strong></label>
+<input type="password" id="apiKey" placeholder="AIza..." />
+<small style="color:#666">Console Google Cloud → API Vision → Clé API</small>
+</div>
+
+<div class="upload-area" id="uploadArea">
+<p>🖱️ Cliquez ou glissez-déposez (max 20 images)</p>
+<input type="file" id="fileInput" accept="image/*" multiple />
+</div>
+
+<div class="preview-grid" id="previewGrid"></div>
+
+<div class="controls">
+<label><input type="checkbox" id="includeImages" checked /> 🖼️ Inclure les images renommées</label>
+<button id="startBtn" disabled>🚀 Lancer l'extraction</button>
+</div>
+
+<div class="progress-bar" id="progressBar"><div class="progress-fill" id="progressFill"></div></div>
+<div class="log" id="logArea"></div>
+<button class="download-btn" id="downloadBtn" style="display:none;">📥 Télécharger le ZIP</button>
+<div id="errorMsg" class="error" style="display:none;"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+const apiKeyInput=document.getElementById('apiKey');
+const fileInput=document.getElementById('fileInput');
+const uploadArea=document.getElementById('uploadArea');
+const previewGrid=document.getElementById('previewGrid');
+const startBtn=document.getElementById('startBtn');
+const includeImagesCb=document.getElementById('includeImages');
+const progressBar=document.getElementById('progressBar');
+const progressFill=document.getElementById('progressFill');
+const logArea=document.getElementById('logArea');
+const downloadBtn=document.getElementById('downloadBtn');
+const errorMsg=document.getElementById('errorMsg');
+
+let selectedFiles=[], resultats=[], zipBlob=null;
+
+uploadArea.addEventListener('click',()=>fileInput.click());
+uploadArea.addEventListener('dragover',e=>{e.preventDefault();uploadArea.style.background='#e0e7ff'});
+uploadArea.addEventListener('dragleave',()=>{uploadArea.style.background='#fafafa'});
+uploadArea.addEventListener('drop',e=>{e.preventDefault();uploadArea.style.background='#fafafa';if(e.dataTransfer.files.length>0)handleFiles(e.dataTransfer.files)});
+fileInput.addEventListener('change',e=>handleFiles(e.target.files));
+
+function handleFiles(fileList){
+let filesArray=Array.from(fileList);
+if(filesArray.length>20){alert('Max 20 images');filesArray=filesArray.slice(0,20)}
+selectedFiles=filesArray;updatePreview();startBtn.disabled=!(selectedFiles.length>0&&apiKeyInput.value.trim()!=='')
+}
+
+function updatePreview(){
+previewGrid.innerHTML='';
+selectedFiles.forEach(file=>{
+if(!file.type.startsWith('image/'))return;
+const reader=new FileReader();
+reader.onload=e=>{const img=document.createElement('img');img.src=e.target.result;img.className='preview-item';previewGrid.appendChild(img)};
+reader.readAsDataURL(file)
+})
+}
+
+apiKeyInput.addEventListener('input',()=>{startBtn.disabled=!(selectedFiles.length>0&&apiKeyInput.value.trim()!=='')});
+
+function afficherErreur(msg){errorMsg.style.display='block';errorMsg.textContent=msg}
+function cacherErreur(){errorMsg.style.display='none'}
+function nomFichierSecurise(n){return n.replace(/[^a-zA-Z0-9 _-]/g,'').trim()||'sans_nom'}
+function genererNomUnique(base,ext,nomsUtilises){
+let c=base+ext;if(!nomsUtilises.has(c)){nomsUtilises.add(c);return c}
+let i=2;while(1){c=base+'_'+i+ext;if(!nomsUtilises.has(c)){nomsUtilises.add(c);return c}i++}
+}
+
+async function extraireNom(imageBase64,apiKey){
+const url=`https://vision.googleapis.com/v1/images:annotate?key=${apiKey}`;
+const body={requests:[{image:{content:imageBase64},features:[{type:'TEXT_DETECTION'}]}]};
+const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+if(!r.ok){const d=await r.json();throw new Error(`API ${r.status}: ${d.error?.message||'?'}`)}
+const d=await r.json(),txt=d.responses?.[0]?.textAnnotations;
+if(!txt||txt.length===0)return null;
+const lines=txt[0].description.trim().split('\n').filter(l=>l.trim());
+return lines.length>0?lines[0]:txt[0].description.trim()
+}
+
+startBtn.addEventListener('click',async()=>{
+cacherErreur();const apiKey=apiKeyInput.value.trim();
+if(!apiKey){afficherErreur('Entrez une clé API');return}
+startBtn.disabled=true;progressBar.style.display='block';progressFill.style.width='0%';
+logArea.textContent='Démarrage...';resultats=[];zipBlob=null;
+const n=selectedFiles.length;
+for(let i=0;i<n;i++){
+const f=selectedFiles[i];
+progressFill.style.width=Math.floor((i/n)*100)+'%';
+logArea.textContent=`${f.name} (${i+1}/${n})...`;
+let base64;
+try{const r=new FileReader();base64=await new Promise((res,rej)=>{r.onload=()=>res(r.result.split(',')[1]);r.onerror=rej;r.readAsDataURL(f)})}catch(e){resultats.push({nomOriginal:f.name,nomExtrait:'ERREUR_LECTURE'});continue}
+let nom;
+try{nom=await extraireNom(base64,apiKey)}catch(e){console.error(e);nom='ERREUR_API'}
+resultats.push({nomOriginal:f.name,nomExtrait:nom||'Aucun_texte',fichierBlob:f})
+}
+progressFill.style.width='100%';logArea.textContent='ZIP en cours...';
+const recap=resultats.map(r=>r.nomExtrait).join('\n'),zip=new JSZip();
+zip.file('recapitulatif_noms.txt',recap);
+if(includeImagesCb.checked){
+const used=new Set();
+for(const r of resultats){
+const ext=r.nomOriginal.lastIndexOf('.')!==-1?r.nomOriginal.substring(r.nomOriginal.lastIndexOf('.')).toLowerCase():'.jpg';
+const base=nomFichierSecurise(r.nomExtrait),name=genererNomUnique(base,ext,used);
+zip.file(name,r.fichierBlob)
+}
+}
+zipBlob=await zip.generateAsync({type:'blob'});
+downloadBtn.style.display='inline-block';logArea.textContent='🎉 ZIP prêt !';progressBar.style.display='none';startBtn.disabled=false
+});
+
+downloadBtn.addEventListener('click',()=>{
+if(!zipBlob)return;
+const url=URL.createObjectURL(zipBlob),a=document.createElement('a');
+a.href=url;a.download='MagiMax_resultats.zip';document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(url)
+});
+</script>
+</body>
+</html>
