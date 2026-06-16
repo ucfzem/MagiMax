@@ -2,17 +2,21 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>MagiMax - Renommage IA local</title>
+<title>MagiMax - Renommage IA</title>
 <style>
-body{font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;max-width:700px;margin:2rem auto;padding:0 1rem;background:#f4f6f8;color:#1a1a1a}.container{background:#fff;border-radius:12px;padding:2rem;box-shadow:0 4px 12px rgba(0,0,0,.08)}h1{margin-top:0;font-size:1.8rem}.status{padding:10px 14px;border-radius:8px;margin-bottom:1rem;font-weight:600;font-size:.9rem;line-height:1.4}.loading{background:#fef3c7;color:#92400e}.ready{background:#d1fae5;color:#065f46}.warn{background:#e0f2fe;color:#075985}.upload-area{border:2px dashed #aaa;border-radius:10px;padding:2rem;text-align:center;background:#fafafa;margin-bottom:1.5rem;cursor:pointer}.upload-area:hover{background:#f0f0f0}#fileInput{display:none}.preview-grid{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:1rem}.preview-item{width:80px;height:80px;object-fit:cover;border-radius:6px;border:1px solid #ddd}.controls{margin:1rem 0;display:flex;align-items:center;gap:1rem;flex-wrap:wrap}button{background:#2563eb;color:#fff;border:none;padding:.7rem 1.5rem;border-radius:8px;cursor:pointer;font-size:1rem}button:disabled{background:#94a3b8;cursor:not-allowed}.progress-bar{height:10px;background:#e2e8f0;border-radius:5px;margin:1rem 0;overflow:hidden;display:none}.progress-fill{height:100%;width:0%;background:#2563eb;transition:width .2s}.log{font-size:.9rem;color:#475569;margin-top:.5rem;max-height:300px;overflow-y:auto}.log-line{margin:2px 0;padding:2px 0;border-bottom:1px solid #f1f5f9}.download-btn{display:none;margin-top:1rem;background:#16a34a}.error{color:#b91c1c;background:#fee2e2;padding:.5rem;border-radius:6px;margin:.5rem 0}
+body{font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;max-width:700px;margin:2rem auto;padding:0 1rem;background:#f4f6f8;color:#1a1a1a}.container{background:#fff;border-radius:12px;padding:2rem;box-shadow:0 4px 12px rgba(0,0,0,.08)}h1{margin-top:0;font-size:1.8rem}.field{margin-bottom:1.2rem}label{display:block;font-weight:600;margin-bottom:.3rem}input[type="url"],input[type="password"]{width:100%;padding:.5rem;border:1px solid #ccc;border-radius:6px;font-size:.95rem}.help{font-size:.8rem;color:#666;margin-top:.3rem}.upload-area{border:2px dashed #aaa;border-radius:10px;padding:2rem;text-align:center;background:#fafafa;margin-bottom:1rem;cursor:pointer;transition:background .2s}.upload-area:hover{background:#f0f0f0}#fileInput{display:none}.preview-grid{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:1rem}.preview-item{width:80px;height:80px;object-fit:cover;border-radius:6px;border:1px solid #ddd}.controls{margin:1rem 0;display:flex;align-items:center;gap:1rem;flex-wrap:wrap}button{background:#2563eb;color:#fff;border:none;padding:.7rem 1.5rem;border-radius:8px;cursor:pointer;font-size:1rem}button:disabled{background:#94a3b8;cursor:not-allowed}.progress-bar{height:10px;background:#e2e8f0;border-radius:5px;margin:1rem 0;overflow:hidden;display:none}.progress-fill{height:100%;width:0%;background:#2563eb;transition:width .2s}.log{font-size:.9rem;color:#475569;margin-top:.5rem;max-height:300px;overflow-y:auto}.log-line{margin:2px 0;padding:2px 0;border-bottom:1px solid #f1f5f9}.download-btn{display:none;margin-top:1rem;background:#16a34a}.error{color:#b91c1c;background:#fee2e2;padding:.5rem;border-radius:6px;margin:.5rem 0;display:none}
 </style>
 </head>
 <body>
 <div class="container">
-<h1>🧠 MagiMax — Renommage IA local</h1>
-<p>Jusqu'à 20 images. Moteurs : <strong>COCO-SSD</strong> (objets) + <strong>Tesseract</strong> (OCR) + <strong>couleurs</strong>. 100% dans le navigateur.</p>
+<h1>🧠 MagiMax — Renommage IA par lot</h1>
+<p>Google Cloud Vision via proxy. Votre clé reste cachée côté serveur.</p>
 
-<div id="status" class="status loading">⏳ Chargement des moteurs IA…</div>
+<div class="field">
+<label for="proxyUrl">URL du proxy Vision</label>
+<input type="url" id="proxyUrl" placeholder="https://magimax-proxy-xxx.vercel.app/api/vision" />
+<div class="help">Déployez le proxy en 1 clic → <a href="https://github.com/ucfzem/magimax-vision-proxy" target="_blank">github.com/ucfzem/magimax-vision-proxy</a></div>
+</div>
 
 <div class="upload-area" id="uploadArea">
 <p>🖱️ Cliquez ou glissez-déposez (max 20 images)</p>
@@ -23,21 +27,18 @@ body{font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;max-width:700px;mar
 
 <div class="controls">
 <label><input type="checkbox" id="includeImages" checked /> 🖼️ Inclure les images renommées</label>
-<button id="startBtn" disabled>🚀 Lancer l'analyse</button>
+<button id="startBtn" disabled>🚀 Lancer</button>
 </div>
 
 <div class="progress-bar" id="progressBar"><div class="progress-fill" id="progressFill"></div></div>
 <div class="log" id="logArea"></div>
 <button class="download-btn" id="downloadBtn" style="display:none;">📥 Télécharger le ZIP</button>
-<div id="errorMsg" class="error" style="display:none;"></div>
+<div id="errorMsg" class="error"></div>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.21.0"></script>
-<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3"></script>
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@4.1.1/dist/tesseract.min.js"></script>
 <script>
-const statusEl=document.getElementById('status');
+const proxyUrl=document.getElementById('proxyUrl');
 const fileInput=document.getElementById('fileInput');
 const uploadArea=document.getElementById('uploadArea');
 const previewGrid=document.getElementById('previewGrid');
@@ -49,82 +50,16 @@ const logArea=document.getElementById('logArea');
 const downloadBtn=document.getElementById('downloadBtn');
 const errorMsg=document.getElementById('errorMsg');
 
-let selectedFiles=[], resultats=[], zipBlob=null;
-let visionModel=null, tesseractWorker=null;
+let files=[], results=[], zipBlob=null;
 
-function log(msg){const d=document.createElement('div');d.className='log-line';d.textContent=msg;logArea.appendChild(d);logArea.scrollTop=logArea.scrollHeight}
-function setStatus(t,m){statusEl.className='status '+t;statusEl.textContent=m}
-function afficherErreur(m){errorMsg.style.display='block';errorMsg.textContent=m}
-function cacherErreur(){errorMsg.style.display='none'}
-function slugify(s){return s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/-+/g,'-').replace(/^-|-$/g,'').slice(0,40)}
-function nomFichierSecurise(n){return n.replace(/[^a-zA-Z0-9 _-]/g,'').trim()||'sans_nom'}
-function genererNomUnique(b,e,s){let c=b+e;if(!s.has(c)){s.add(c);return c}let i=2;while(1){c=b+'_'+i+e;if(!s.has(c)){s.add(c);return c}i++}}
+function log(m){const d=document.createElement('div');d.className='log-line';d.textContent=m;logArea.appendChild(d);logArea.scrollTop=logArea.scrollHeight}
+function err(m){errorMsg.style.display='block';errorMsg.textContent=m}
+function noerr(){errorMsg.style.display='none'}
+function slugify(s){return s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/-+/g,'-').replace(/^-|-$/g,'').slice(0,50)}
+function safeName(n){return n.replace(/[^a-zA-Z0-9 _-]/g,'').trim()||'sans_nom'}
+function uniqueName(b,e,s){let c=b+e;if(!s.has(c)){s.add(c);return c}let i=2;while(1){c=b+'_'+i+e;if(!s.has(c)){s.add(c);return c}i++}}
 
-const COLORS=[
-{name:'rouge',r:200,g:50,b:50},{name:'vert',r:50,g:180,b:50},{name:'bleu',r:50,g:100,b:220},
-{name:'noir',r:30,g:30,b:30},{name:'blanc',r:230,g:230,b:230},{name:'jaune',r:230,g:220,b:50},
-{name:'orange',r:230,g:150,b:30},{name:'rose',r:220,g:120,b:150},{name:'violet',r:140,g:60,b:200},
-{name:'marron',r:120,g:70,b:30},{name:'gris',r:140,g:140,b:140}
-];
-function closestColor(r,g,b){
-let min=Infinity,name='inconnue';
-for(const c of COLORS){const d=(c.r-r)**2+(c.g-g)**2+(c.b-b)**2;if(d<min){min=d;name=c.name}}
-return name
-}
-async function extractColor(img){
-try{
-const c=document.createElement('canvas');c.width=100;c.height=100;
-const ctx=c.getContext('2d');ctx.drawImage(img,0,0,100,100);
-const d=ctx.getImageData(0,0,100,100).data,buckets={};
-for(let i=0;i<d.length;i+=4){
-const r=d[i],g=d[i+1],b=d[i+2];
-const sat=Math.max(r,g,b)-Math.min(r,g,b);
-if(r+g+b<60||r+g+b>720||sat<20)continue;
-const qr=Math.round(r/50)*50,qg=Math.round(g/50)*50,qb=Math.round(b/50)*50;
-const key=qr+','+qg+','+qb;
-buckets[key]=(buckets[key]||0)+1+sat/255
-}
-let best=0,bk='120,120,120';
-for(const k in buckets)if(buckets[k]>best){best=buckets[k];bk=k}
-const p=bk.split(',');
-return closestColor(+p[0],+p[1],+p[2])
-}catch(e){return 'inconnue'}
-}
-
-// Chargement des modèles
-(async()=>{
-let ok=0;
-
-try{
-setStatus('loading','⏳ Chargement de TF.js + COCO-SSD…');
-const timeout=new Promise((_,r)=>setTimeout(()=>r(new Error('Timeout')),20000));
-visionModel=await Promise.race([cocoSsd.load(),timeout]);
-log('✓ COCO-SSD chargé (objets)');
-ok++;
-}catch(e){log('⚠ COCO-SSD: '+e.message)}
-
-try{
-setStatus('loading','⏳ Chargement de Tesseract OCR…');
-const w=Tesseract.createWorker({logger:m=>{
-if(m.status==='loading tesseract core')setStatus('loading','⏳ Moteur OCR…');
-if(m.status==='loading language traineddata')setStatus('loading','⏳ Langue OCR…');
-}});
-const timeout2=new Promise((_,r)=>setTimeout(()=>r(new Error('Timeout')),30000));
-await Promise.race([(async()=>{await w.load();await w.loadLanguage('fra+eng');await w.initialize('fra+eng')})(),timeout2]);
-tesseractWorker=w;
-log('✓ Tesseract OCR prêt');
-ok++;
-}catch(e){log('⚠ OCR: '+e.message)}
-
-if(ok===0){
-setStatus('warn','❌ Aucun module chargé. Rechargez la page.');
-}else if(ok<2){
-setStatus('warn','⚠ Mode partiel — certains modules indisponibles.');
-}else{
-setStatus('ready','✅ Moteurs prêts !');
-}
-startBtn.disabled=false;
-})();
+proxyUrl.addEventListener('input',()=>{startBtn.disabled=!(files.length>0&&proxyUrl.value.trim())});
 
 uploadArea.addEventListener('click',()=>fileInput.click());
 uploadArea.addEventListener('dragover',e=>{e.preventDefault();uploadArea.style.background='#e0e7ff'});
@@ -132,15 +67,15 @@ uploadArea.addEventListener('dragleave',()=>{uploadArea.style.background='#fafaf
 uploadArea.addEventListener('drop',e=>{e.preventDefault();uploadArea.style.background='#fafafa';if(e.dataTransfer.files.length>0)handleFiles(e.dataTransfer.files)});
 fileInput.addEventListener('change',e=>handleFiles(e.target.files));
 
-function handleFiles(fileList){
-let arr=Array.from(fileList);
+function handleFiles(fl){
+let arr=Array.from(fl);
 if(arr.length>20){alert('Max 20 images');arr=arr.slice(0,20)}
-selectedFiles=arr;updatePreview()
+files=arr;updatePreview();startBtn.disabled=!(files.length>0&&proxyUrl.value.trim())
 }
 
 function updatePreview(){
 previewGrid.innerHTML='';
-selectedFiles.forEach(f=>{
+files.forEach(f=>{
 if(!f.type.startsWith('image/'))return;
 const r=new FileReader();
 r.onload=e=>{const img=document.createElement('img');img.src=e.target.result;img.className='preview-item';previewGrid.appendChild(img)};
@@ -148,64 +83,58 @@ r.readAsDataURL(f)
 })
 }
 
-async function analyzeImage(img){
+async function analyze(imgB64,url){
+const r=await fetch(url,{
+method:'POST',
+headers:{'Content-Type':'application/json'},
+body:JSON.stringify({image:imgB64})
+});
+if(!r.ok){const d=await r.json().catch(()=>({}));throw new Error(d.error||`HTTP ${r.status}`)}
+const d=await r.json();
+const txt=d.responses?.[0]?.textAnnotations;
+const labels=d.responses?.[0]?.labelAnnotations||[];
 const parts=[];
-try{
-// OCR
-if(tesseractWorker){
-try{
-const r=await tesseractWorker.recognize(img);
-const t=r.data.text.trim();
-if(t){
-const fl=t.split('\n').filter(l=>l.trim())[0];
-if(fl)parts.push(slugify(fl));
+
+if(txt&&txt.length>0){
+const lines=txt[0].description.trim().split('\n').filter(l=>l.trim());
+const first=lines[0]||txt[0].description.trim();
+if(first)parts.push(slugify(first));
 }
-}catch(e){}
-}
-// Objets COCO-SSD
-if(visionModel){
-try{
-const preds=await visionModel.detect(img);
-const objs=preds.map(p=>p.class).filter((v,i,a)=>a.indexOf(v)===i).slice(0,2);
-if(objs.length>0)parts.push(objs.map(o=>slugify(o)).join('-'));
-}catch(e){}
-}
-// Couleur
-const color=await extractColor(img);
-if(color!=='inconnue'&&color!=='gris')parts.push(color);
-}catch(e){}
+
+const topLabels=labels.slice(0,3).map(l=>l.description).filter(Boolean);
+if(topLabels.length>0)parts.push(topLabels.map(l=>slugify(l)).join('-'));
+
 return parts.join('-')||'image'
 }
 
 startBtn.addEventListener('click',async()=>{
-cacherErreur();
+noerr();const url=proxyUrl.value.trim();
+if(!url){err('Entrez l\'URL du proxy');return}
 startBtn.disabled=true;progressBar.style.display='block';progressFill.style.width='0%';
-logArea.innerHTML='';log('Démarrage…');resultats=[];zipBlob=null;
-const n=selectedFiles.length;
+logArea.innerHTML='';log('Démarrage…');results=[];zipBlob=null;
+const n=files.length;
 for(let i=0;i<n;i++){
-const f=selectedFiles[i];
+const f=files[i];
 progressFill.style.width=Math.floor((i/n)*100)+'%';
-log(`${f.name} (${i+1}/${n})…`);
-let img;
+log(`[${i+1}/${n}] ${f.name}…`);
+let b64;
 try{
 const r=new FileReader();
-const url=await new Promise((res,rej)=>{r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(f)});
-img=document.createElement('img');
-await new Promise((res,rej)=>{img.onload=res;img.onerror=rej;img.src=url});
-}catch(e){resultats.push({nomOriginal:f.name,nomExtrait:'ERREUR'});continue}
+b64=await new Promise((res,rej)=>{r.onload=()=>res(r.result.split(',')[1]);r.onerror=rej;r.readAsDataURL(f)});
+}catch(e){results.push({orig:f.name,extrait:'ERREUR_LECTURE'});continue}
 let nom;
-try{nom=await analyzeImage(img)}catch(e){nom='image'}
-resultats.push({nomOriginal:f.name,nomExtrait:nom||'image',fichierBlob:f})
+try{nom=await analyze(b64,url)}catch(e){log(`  ⚠ ${e.message}`);nom='ERREUR_API'}
+results.push({orig:f.name,extrait:nom||'image',blob:f})
 }
 progressFill.style.width='100%';log('Génération ZIP…');
-const recap=resultats.map(r=>r.nomExtrait).join('\n'),zip=new JSZip();
+const recap=results.map(r=>r.extrait).join('\n'),zip=new JSZip();
 zip.file('recapitulatif_noms.txt',recap);
 if(includeImagesCb.checked){
 const used=new Set();
-for(const r of resultats){
-const ext=r.nomOriginal.includes('.')?'.'+r.nomOriginal.split('.').pop():'.jpg';
-const base=nomFichierSecurise(r.nomExtrait),name=genererNomUnique(base,ext,used);
-zip.file(name,r.fichierBlob)
+for(const r of results){
+const ext=r.orig.includes('.')?'.'+r.orig.split('.').pop():'.jpg';
+const base=safeName(r.extrait);
+zip.file(uniqueName(base,ext,used),r.blob)
 }
 }
 zipBlob=await zip.generateAsync({type:'blob'});
