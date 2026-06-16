@@ -86,13 +86,16 @@ let i=2;while(1){c=base+'_'+i+ext;if(!nomsUtilises.has(c)){nomsUtilises.add(c);r
 
 async function extraireNom(imageBase64,apiKey){
 const url=`https://vision.googleapis.com/v1/images:annotate?key=${apiKey}`;
-const body={requests:[{image:{content:imageBase64},features:[{type:'TEXT_DETECTION'}]}]};
+const body={requests:[{image:{content:imageBase64},features:[{type:'TEXT_DETECTION'},{type:'LABEL_DETECTION',maxResults:3}]}]};
 const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 if(!r.ok){const d=await r.json();throw new Error(`API ${r.status}: ${d.error?.message||'?'}`)}
 const d=await r.json(),txt=d.responses?.[0]?.textAnnotations;
-if(!txt||txt.length===0)return null;
+const labels=d.responses?.[0]?.labelAnnotations||[];
+const topLabel=labels.length>0?labels[0].description.toLowerCase():'';
+if(!txt||txt.length===0)return topLabel||'Aucun_texte_detecte';
 const lines=txt[0].description.trim().split('\n').filter(l=>l.trim());
-return lines.length>0?lines[0]:txt[0].description.trim()
+const text=lines.length>0?lines[0]:txt[0].description.trim();
+return topLabel?text+'-'+topLabel.replace(/[^a-z0-9]/g,'-'):text
 }
 
 startBtn.addEventListener('click',async()=>{
