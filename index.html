@@ -4,15 +4,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>MagiMax - Renommage IA local</title>
 <style>
-body{font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;max-width:700px;margin:2rem auto;padding:0 1rem;background:#f4f6f8;color:#1a1a1a}.container{background:#fff;border-radius:12px;padding:2rem;box-shadow:0 4px 12px rgba(0,0,0,.08)}h1{margin-top:0;font-size:1.8rem}.model-status{padding:10px 14px;border-radius:8px;margin-bottom:1rem;font-weight:600;font-size:.9rem}.model-loading{background:#fef3c7;color:#92400e}.model-ready{background:#d1fae5;color:#065f46}.model-error{background:#fee2e2;color:#991b1b}.upload-area{border:2px dashed #aaa;border-radius:10px;padding:2rem;text-align:center;background:#fafafa;margin-bottom:1.5rem;cursor:pointer}.upload-area:hover{background:#f0f0f0}.upload-area.disabled{opacity:.5;cursor:not-allowed}#fileInput{display:none}.preview-grid{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:1rem}.preview-item{width:80px;height:80px;object-fit:cover;border-radius:6px;border:1px solid #ddd}.controls{margin:1rem 0;display:flex;align-items:center;gap:1rem;flex-wrap:wrap}button{background:#2563eb;color:#fff;border:none;padding:.7rem 1.5rem;border-radius:8px;cursor:pointer;font-size:1rem}button:disabled{background:#94a3b8;cursor:not-allowed}.progress-bar{height:10px;background:#e2e8f0;border-radius:5px;margin:1rem 0;overflow:hidden;display:none}.progress-fill{height:100%;width:0%;background:#2563eb;transition:width .2s}.log{font-size:.9rem;color:#475569;margin-top:.5rem}.log-line{margin:2px 0}.download-btn{display:none;margin-top:1rem;background:#16a34a}.error{color:#b91c1c;background:#fee2e2;padding:.5rem;border-radius:6px;margin:.5rem 0}
+body{font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;max-width:700px;margin:2rem auto;padding:0 1rem;background:#f4f6f8;color:#1a1a1a}.container{background:#fff;border-radius:12px;padding:2rem;box-shadow:0 4px 12px rgba(0,0,0,.08)}h1{margin-top:0;font-size:1.8rem}.model-status{padding:10px 14px;border-radius:8px;margin-bottom:1rem;font-weight:600;font-size:.9rem;line-height:1.4}.loading{background:#fef3c7;color:#92400e}.ready{background:#d1fae5;color:#065f46}.error{background:#fee2e2;color:#991b1b}.partial{background:#e0f2fe;color:#075985}.upload-area{border:2px dashed #aaa;border-radius:10px;padding:2rem;text-align:center;background:#fafafa;margin-bottom:1.5rem;cursor:pointer}.upload-area:hover{background:#f0f0f0}.upload-area.disabled{opacity:.5;cursor:not-allowed}#fileInput{display:none}.preview-grid{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:1rem}.preview-item{width:80px;height:80px;object-fit:cover;border-radius:6px;border:1px solid #ddd}.controls{margin:1rem 0;display:flex;align-items:center;gap:1rem;flex-wrap:wrap}button{background:#2563eb;color:#fff;border:none;padding:.7rem 1.5rem;border-radius:8px;cursor:pointer;font-size:1rem}button:disabled{background:#94a3b8;cursor:not-allowed}.progress-bar{height:10px;background:#e2e8f0;border-radius:5px;margin:1rem 0;overflow:hidden;display:none}.progress-fill{height:100%;width:0%;background:#2563eb;transition:width .2s}.log{font-size:.9rem;color:#475569;margin-top:.5rem;max-height:300px;overflow-y:auto}.log-line{margin:2px 0;padding:2px 0;border-bottom:1px solid #f1f5f9}.download-btn{display:none;margin-top:1rem;background:#16a34a}.error{color:#b91c1c;background:#fee2e2;padding:.5rem;border-radius:6px;margin:.5rem 0}
 </style>
 </head>
 <body>
 <div class="container">
 <h1>🧠 MagiMax — Renommage IA local</h1>
-<p>Jusqu'à 20 images. Modèle <strong>Florence-2</strong> dans votre navigateur. 100% privé, 0 clé, 0 coût.</p>
+<p>Jusqu'à 20 images. Modèle : <strong>ViT-GPT2</strong> (caption) + <strong>Tesseract</strong> (OCR). 100% navigateur, 0 serveur.</p>
 
-<div id="modelStatus" class="model-status model-loading">⏳ Téléchargement du modèle IA (Florence-2, ~700 Mo)…</div>
+<div id="modelStatus" class="model-status loading">⏳ Préparation des modèles…</div>
 
 <div class="upload-area" id="uploadArea">
 <p>🖱️ Cliquez ou glissez-déposez (max 20 images)</p>
@@ -34,12 +34,9 @@ body{font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;max-width:700px;mar
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@4.1.1/dist/tesseract.min.js"></script>
 <script>
-const {pipeline,env}=self.transformers;
-env.allowRemoteModels=true;
-env.allowLocalModels=false;
-env.useBrowserCache=true;
-env.backends.onnx.wasm.proxies=[];
+const {pipeline}=self.transformers;
 
 const modelStatus=document.getElementById('modelStatus');
 const fileInput=document.getElementById('fileInput');
@@ -54,58 +51,76 @@ const downloadBtn=document.getElementById('downloadBtn');
 const errorMsg=document.getElementById('errorMsg');
 
 let selectedFiles=[], resultats=[], zipBlob=null;
-let model=null, modelLoading=false;
+let captionModel=null, tesseractWorker=null, ready=false;
 
-function log(msg){const d=document.createElement('div');d.className='log-line';d.textContent=msg;logArea.appendChild(d)}
+function log(msg){const d=document.createElement('div');d.className='log-line';d.textContent=msg;logArea.appendChild(d);logArea.scrollTop=logArea.scrollHeight}
 
-function setModelStatus(type,msg){
-modelStatus.className='model-status model-'+type;
-modelStatus.textContent=msg;
-}
+function setStatus(type,msg){modelStatus.className='model-status '+type;modelStatus.textContent=msg}
 
 function afficherErreur(msg){errorMsg.style.display='block';errorMsg.textContent=msg}
 function cacherErreur(){errorMsg.style.display='none'}
 function nomFichierSecurise(n){return n.replace(/[^a-zA-Z0-9 _-]/g,'').trim()||'sans_nom'}
-function slugify(s){return s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60)}
+function slugify(s){return s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').replace(/-+/g,'-').slice(0,50)}
 function genererNomUnique(base,ext,s){let c=base+ext;if(!s.has(c)){s.add(c);return c}let i=2;while(1){c=base+'_'+i+ext;if(!s.has(c)){s.add(c);return c}i++}}
 
-// Chargement du modèle Florence-2
+// Chargement des modèles en parallèle
 (async()=>{
+const errors=[];
+setStatus('loading','⏳ Téléchargement du modèle de vision (~330 Mo)…');
+
+// 1. ViT-GPT2 pour la description
 try{
-modelLoading=true;
-setModelStatus('loading','⏳ Téléchargement de Florence-2 (~700 Mo). Première fois seulement…');
-const p=await pipeline('image-to-text','Xenova/florence-2-base',{
+const p=await pipeline('image-to-text','Xenova/vit-gpt2-image-captioning',{
 progress_callback:p=>{
 if(p.status==='download'){
 const pct=Math.round((p.loaded/p.total)*100);
-setModelStatus('loading',`⏳ Téléchargement ${pct}% (${(p.loaded/1e6).toFixed(0)}/${(p.total/1e6).toFixed(0)} Mo)`);
+setStatus('loading',`⏳ Vision ${pct}% (${(p.loaded/1e6).toFixed(0)}/${(p.total/1e6).toFixed(0)} Mo)`);
 }
 }
 });
-model=p;
-modelLoading=false;
-setModelStatus('ready','✅ Modèle Florence-2 prêt !');
+captionModel=p;
+log('✓ Modèle vision chargé');
+}catch(e){errors.push('Vision: '+e.message)}
+
+// 2. Tesseract.js pour l'OCR (texte / marques)
+try{
+setStatus('loading','⏳ Initialisation de l\'OCR…');
+const timeout=new Promise((_,r)=>setTimeout(()=>r(new Error('Timeout')),30000));
+const worker=Tesseract.createWorker({logger:m=>{
+if(m.status==='loading tesseract core')setStatus('loading','⏳ Chargement moteur OCR…');
+if(m.status==='initializing tesseract')setStatus('loading','⏳ Initialisation OCR…');
+if(m.status==='loading language traineddata')setStatus('loading','⏳ Langue OCR (fra+eng)…');
+if(m.status==='initializing api')setStatus('loading','⏳ API OCR prête…');
+}});
+await Promise.race([worker.load(),timeout]);
+await Promise.race([worker.loadLanguage('fra+eng'),timeout]);
+await Promise.race([worker.initialize('fra+eng'),timeout]);
+tesseractWorker=worker;
+log('✓ OCR (Tesseract) prêt');
+}catch(e){errors.push('OCR: '+e.message)}
+
+if(errors.length>0){
+setStatus('partial','⚠ Certains modules ont échoué: '+errors.join(' | '));
+}else{
+setStatus('ready','✅ Modèles prêts ! Vous pouvez uploader vos images.');
+}
+
+ready=!!captionModel||!!tesseractWorker;
 uploadArea.classList.remove('disabled');
 startBtn.disabled=selectedFiles.length===0;
-log('✅ Modèle IA chargé avec succès');
-}catch(e){
-modelLoading=false;
-setModelStatus('error','❌ Erreur chargement modèle: '+e.message);
-log('❌ '+e.message);
-}
 })();
 
-uploadArea.addEventListener('click',()=>{if(!modelLoading)fileInput.click()});
-uploadArea.addEventListener('dragover',e=>{e.preventDefault();if(!modelLoading)uploadArea.style.background='#e0e7ff'});
+uploadArea.addEventListener('click',()=>fileInput.click());
+uploadArea.addEventListener('dragover',e=>{e.preventDefault();uploadArea.style.background='#e0e7ff'});
 uploadArea.addEventListener('dragleave',()=>{uploadArea.style.background='#fafafa'});
-uploadArea.addEventListener('drop',e=>{e.preventDefault();uploadArea.style.background='#fafafa';if(!modelLoading&&e.dataTransfer.files.length>0)handleFiles(e.dataTransfer.files)});
+uploadArea.addEventListener('drop',e=>{e.preventDefault();uploadArea.style.background='#fafafa';if(e.dataTransfer.files.length>0)handleFiles(e.dataTransfer.files)});
 fileInput.addEventListener('change',e=>handleFiles(e.target.files));
 
 function handleFiles(fileList){
 let filesArray=Array.from(fileList);
 if(filesArray.length>20){alert('Max 20 images');filesArray=filesArray.slice(0,20)}
 selectedFiles=filesArray;updatePreview();
-startBtn.disabled=!(selectedFiles.length>0&&model!==null)
+startBtn.disabled=!(selectedFiles.length>0)
 }
 
 function updatePreview(){
@@ -119,22 +134,38 @@ r.readAsDataURL(file)
 }
 
 async function extraireNom(imgEl){
-// OCR + caption descriptive avec Florence-2
-const ocr=await model(imgEl,{prompt:'<OCR>',max_new_tokens:100});
-const caption=await model(imgEl,{prompt:'<MORE_DETAILED_CAPTION>',max_new_tokens:50});
-const ocrText=(ocr[0]?.generated_text||'').replace('<OCR>','').trim();
-const capText=(caption[0]?.generated_text||'').replace('<MORE_DETAILED_CAPTION>','').trim();
 const parts=[];
-if(ocrText)parts.push(slugify(ocrText));
-if(capText)parts.push(slugify(capText));
+
+// Description de l'image (ViT-GPT2)
+if(captionModel){
+try{
+const r=await captionModel(imgEl);
+const txt=(r[0]?.generated_text||'').trim();
+if(txt)parts.push(slugify(txt));
+}catch(e){log('⚠ Caption: '+e.message)}
+}
+
+// OCR (Tesseract)
+if(tesseractWorker && parts.length<3){
+try{
+const ocrTimeout=new Promise((_,r)=>setTimeout(()=>r(new Error('Timeout')),15000));
+const result=await Promise.race([tesseractWorker.recognize(imgEl),ocrTimeout]);
+const text=result.data.text.trim();
+if(text){
+const firstLine=text.split('\n').filter(l=>l.trim())[0];
+if(firstLine)parts.push(slugify(firstLine));
+}
+}catch(e){/* OCR silencieux si échec */}
+}
+
 return parts.join('-')||'image_non_reconnue'
 }
 
 startBtn.addEventListener('click',async()=>{
 cacherErreur();
-if(!model){afficherErreur('Modèle pas encore chargé');return}
+if(!ready){afficherErreur('Modèles pas encore chargés');return}
 startBtn.disabled=true;progressBar.style.display='block';progressFill.style.width='0%';
-logArea.innerHTML='';log('Démarrage...');resultats=[];zipBlob=null;
+logArea.innerHTML='';log('Démarrage…');resultats=[];zipBlob=null;
 const n=selectedFiles.length;
 for(let i=0;i<n;i++){
 const f=selectedFiles[i];
@@ -151,7 +182,7 @@ let nom;
 try{nom=await extraireNom(imgEl)}catch(e){console.error(e);nom='ERREUR_IA'}
 resultats.push({nomOriginal:f.name,nomExtrait:nom||'image_non_reconnue',fichierBlob:f})
 }
-progressFill.style.width='100%';log('ZIP en cours…');
+progressFill.style.width='100%';log('Génération du ZIP…');
 const recap=resultats.map(r=>r.nomExtrait).join('\n'),zip=new JSZip();
 zip.file('recapitulatif_noms.txt',recap);
 if(includeImagesCb.checked){
